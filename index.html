@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="아기의 수유와 배변 활동을 쉽게 기록하고 관리하세요">
+    <meta name="theme-color" content="#ec4899">
+    <title>아기 돌봄 기록</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👶</text></svg>">
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Lucide 아이콘 SVG 컴포넌트
+        const Clock = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>;
+        const Plus = ({className = "w-5 h-5"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>;
+        const Trash2 = ({className = "w-5 h-5"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>;
+        const Baby = ({className = "w-8 h-8"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3c4.97 0 9 4.03 9 9s-4.03 9-9 9-9-4.03-9-9 4.03-9 9-9zm0 2c-3.87 0-7 3.13-7 7s3.13 7 7 7 7-3.13 7-7-3.13-7-7-7z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path d="M9 15c.5 1 1.5 2 3 2s2.5-1 3-2"/></svg>;
+        const Calendar = ({className = "w-4 h-4"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+        const Search = ({className = "w-5 h-5"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>;
+        const Activity = ({className = "w-5 h-5"}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>;
+
+        function BabyTracker() {
+            const [activeTab, setActiveTab] = useState('record');
+            const [records, setRecords] = useState(() => {
+                const saved = localStorage.getItem('babyRecords');
+                return saved ? JSON.parse(saved) : [];
+            });
+            const [babyInfo, setBabyInfo] = useState(() => {
+                const saved = localStorage.getItem('babyInfo');
+                return saved ? JSON.parse(saved) : null;
+            });
+            const [showBabyInfoModal, setShowBabyInfoModal] = useState(false);
+            const [tempBabyInfo, setTempBabyInfo] = useState({
+                name: '',
+                birthDate: '',
+                gender: '남자',
+                weight: '',
+                height: ''
+            });
+            const [activityType, setActivityType] = useState('수유');
+            const [feedType, setFeedType] = useState('모유');
+            const [amount, setAmount] = useState('');
+            const [notes, setNotes] = useState('');
+            const [customTime, setCustomTime] = useState('');
+            const [useCustomTime, setUseCustomTime] = useState(false);
+            const [diaperType, setDiaperType] = useState('소변');
+            const [selectedDate, setSelectedDate] = useState(new Date());
+            const [selectedDayRecords, setSelectedDayRecords] = useState(null);
+            const [formulaSearch, setFormulaSearch] = useState('');
+            const [formulaResult, setFormulaResult] = useState(null);
+            const [isSearching, setIsSearching] = useState(false);
+            const [isAnalyzing, setIsAnalyzing] = useState(false);
+            const [analysisResult, setAnalysisResult] = useState(null);
+
+            useEffect(() => {
+                if (!babyInfo) {
+                    setShowBabyInfoModal(true);
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('babyRecords', JSON.stringify(records));
+            }, [records]);
+
+            useEffect(() => {
+                if (babyInfo) {
+                    localStorage.setItem('babyInfo', JSON.stringify(babyInfo));
+                }
+            }, [babyInfo]);
+
+            const saveBabyInfo = () => {
+                if (!tempBabyInfo.name || !tempBabyInfo.birthDate) {
+                    alert('아이의 이름과 생일은 필수입니다!');
+                    return;
+                }
+                setBabyInfo(tempBabyInfo);
+                setShowBabyInfoModal(false);
+            };
+
+            const editBabyInfo = () => {
+                setTempBabyInfo(babyInfo);
+                setShowBabyInfoModal(true);
+            };
+
+            const calculateAge = (birthDate) => {
+                const birth = new Date(birthDate);
+                const today = new Date();
+                const months = (today.getFullYear() - birth.getFullYear()) * 12 + (today.getMonth() - birth.getMonth());
+                const days = Math.floor((today - birth) / (1000 * 60 * 60 * 24));
+                
+                if (months < 1) {
+                    return `${days}일`;
+                } else if (months < 12) {
+                    return `${months}개월`;
+                } else {
+                    const years = Math.floor(months / 12);
+                    const remainingMonths = months % 12;
+                    return remainingMonths > 0 ? `${years}세 ${remainingMonths}개월` : `${years}세`;
+                }
+            };
+
+            const addRecord = () => {
+                let recordTime;
+                
+                if (useCustomTime && customTime) {
+                    const [hours, minutes] = customTime.split(':');
+                    const now = new Date();
+                    recordTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(hours), parseInt(minutes));
+                } else {
+                    recordTime = new Date();
+                }
+                
+                const newRecord = {
+                    id: Date.now(),
+                    time: recordTime.toISOString(),
+                    activityType,
+                    type: activityType === '수유' ? feedType : diaperType,
+                    amount: amount || '-',
+                    notes: notes || '',
+                };
+                
+                const updated = [newRecord, ...records];
+                setRecords(updated);
+                setAmount('');
+                setNotes('');
+                setCustomTime('');
+                setUseCustomTime(false);
+            };
+
+            const deleteRecord = (id) => {
+                setRecords(records.filter(r => r.id !== id));
+            };
+
+            const formatTime = (isoString) => {
+                const date = new Date(isoString);
+                const hours = String(date.getHours()).padStart(2, '0');
+                const minutes = String(date.getMinutes()).padStart(2, '0');
+                return `${hours}:${minutes}`;
+            };
+
+            const formatDate = (isoString) => {
+                const date = new Date(isoString);
+                const month = date.getMonth() + 1;
+                const day = date.getDate();
+                return `${month}월 ${day}일`;
+            };
+
+            const getTimeSinceLast = (type) => {
+                const filtered = records.filter(r => r.activityType === type);
+                if (filtered.length === 0) return null;
+                const last = new Date(filtered[0].time);
+                const now = new Date();
+                const diff = Math.floor((now - last) / 1000 / 60);
+                const hours = Math.floor(diff / 60);
+                const minutes = diff % 60;
+                
+                if (hours > 0) {
+                    return `${hours}시간 ${minutes}분 전`;
+                }
+                return `${minutes}분 전`;
+            };
+
+            const getTodayStats = () => {
+                const today = new Date().toDateString();
+                const todayRecords = records.filter(r => 
+                    new Date(r.time).toDateString() === today
+                );
+                const feeding = todayRecords.filter(r => r.activityType === '수유');
+                const diaper = todayRecords.filter(r => r.activityType === '배변');
+                
+                return {
+                    feedingCount: feeding.length,
+                    diaperCount: diaper.length,
+                };
+            };
+
+            const getCalendarDays = () => {
+                const year = selectedDate.getFullYear();
+                const month = selectedDate.getMonth();
+                const firstDay = new Date(year, month, 1);
+                const startDate = new Date(firstDay);
+                startDate.setDate(startDate.getDate() - firstDay.getDay());
+                
+                const days = [];
+                const current = new Date(startDate);
+                
+                for (let i = 0; i < 42; i++) {
+                    const dayRecords = records.filter(r => {
+                        const recordDate = new Date(r.time);
+                        return recordDate.toDateString() === current.toDateString();
+                    });
+                    
+                    days.push({
+                        date: new Date(current),
+                        isCurrentMonth: current.getMonth() === month,
+                        records: dayRecords,
+                        feedingCount: dayRecords.filter(r => r.activityType === '수유').length,
+                        diaperCount: dayRecords.filter(r => r.activityType === '배변').length,
+                    });
+                    
+                    current.setDate(current.getDate() + 1);
+                }
+                
+                return days;
+            };
+
+            const analyzeHealthPattern = async () => {
+                if (records.length < 3) {
+                    setAnalysisResult({
+                        error: '분석을 위해서는 최소 3개 이상의 기록이 필요합니다.'
+                    });
+                    return;
+                }
+
+                setIsAnalyzing(true);
+                setAnalysisResult(null);
+
+                try {
+                    const sevenDaysAgo = new Date();
+                    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+                    
+                    const recentRecords = records.filter(r => new Date(r.time) >= sevenDaysAgo);
+                    const feedingRecords = recentRecords.filter(r => r.activityType === '수유');
+                    const diaperRecords = recentRecords.filter(r => r.activityType === '배변');
+                    
+                    const avgFeedingPerDay = (feedingRecords.length / 7).toFixed(1);
+                    const avgDiaperPerDay = (diaperRecords.length / 7).toFixed(1);
+                    
+                    const feedingIntervals = [];
+                    for (let i = 1; i < feedingRecords.length; i++) {
+                        const diff = (new Date(feedingRecords[i-1].time) - new Date(feedingRecords[i].time)) / 1000 / 60 / 60;
+                        feedingIntervals.push(diff);
+                    }
+                    const avgInterval = feedingIntervals.length > 0 
+                        ? (feedingIntervals.reduce((a, b) => a + b, 0) / feedingIntervals.length).toFixed(1)
+                        : 0;
+
+                    const dataString = `
+아기 정보:
+- 이름: ${babyInfo ? babyInfo.name : '미등록'}
+- 성별: ${babyInfo ? babyInfo.gender : '미등록'}
+- 나이: ${babyInfo && babyInfo.birthDate ? calculateAge(babyInfo.birthDate) : '미등록'}
+- 몸무게: ${babyInfo && babyInfo.weight ? babyInfo.weight + 'kg' : '미등록'}
+- 키: ${babyInfo && babyInfo.height ? babyInfo.height + 'cm' : '미등록'}
+
+최근 7일간 데이터:
+- 총 수유 횟수: ${feedingRecords.length}회 (하루 평균 ${avgFeedingPerDay}회)
+- 총 배변 횟수: ${diaperRecords.length}회 (하루 평균 ${avgDiaperPerDay}회)
+- 수유 평균 간격: ${avgInterval}시간
+- 수유 종류 분포: ${feedingRecords.filter(r => r.type === '모유').length}회 모유, ${feedingRecords.filter(r => r.type === '분유').length}회 분유, ${feedingRecords.filter(r => r.type === '혼합').length}회 혼합
+- 배변 종류 분포: ${diaperRecords.filter(r => r.type === '소변').length}회 소변, ${diaperRecords.filter(r => r.type === '대변').length}회 대변
+
+최근 기록 3개:
+${recentRecords.slice(0, 3).map(r => `- ${new Date(r.time).toLocaleString('ko-KR')}: ${r.activityType} (${r.type}) ${r.amount !== '-' ? r.amount + 'ml' : ''} ${r.notes ? '메모: ' + r.notes : ''}`).join('\n')}
+`;
+
+                    const response = await fetch('https://api.anthropic.com/v1/messages', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            model: 'claude-sonnet-4-20250514',
+                            max_tokens: 1000,
+                            messages: [{
+                                role: 'user',
+                                content: `아기의 수유와 배변 패턴을 분석하고 건강 상태를 평가해주세요. 다음 형식의 JSON으로만 답변해주세요:
+{
+  "overallHealth": "좋음/보통/주의필요 중 하나",
+  "healthScore": 1-100 점수,
+  "feedingAnalysis": {
+    "status": "정상/개선필요",
+    "description": "수유 패턴에 대한 설명",
+    "recommendation": "권장사항"
+  },
+  "diaperAnalysis": {
+    "status": "정상/개선필요",
+    "description": "배변 패턴에 대한 설명",
+    "recommendation": "권장사항"
+  },
+  "alerts": ["주의사항1", "주의사항2"],
+  "positives": ["긍정적인점1", "긍정적인점2"],
+  "tips": ["팁1", "팁2", "팁3"]
+}
+
+데이터:
+${dataString}`
+                            }]
+                        })
+                    });
+
+                    const data = await response.json();
+                    const text = data.content.find(c => c.type === 'text')?.text || '';
+                    const cleaned = text.replace(/```json|```/g, '').trim();
+                    const parsed = JSON.parse(cleaned);
+                    setAnalysisResult(parsed);
+                } catch (error) {
+                    setAnalysisResult({
+                        error: '분석 중 오류가 발생했습니다. 다시 시도해주세요.'
+                    });
+                } finally {
+                    setIsAnalyzing(false);
+                }
+            };
+
+            const getHealthColor = (status) => {
+                switch(status) {
+                    case '좋음': return 'bg-green-500';
+                    case '보통': return 'bg-yellow-500';
+                    case '주의필요': return 'bg-red-500';
+                    default: return 'bg-gray-500';
+                }
+            };
+
+            const searchFormula = async () => {
+                if (!formulaSearch.trim()) return;
+                
+                setIsSearching(true);
+                setFormulaResult(null);
+                
+                try {
+                    const response = await fetch('https://api.anthropic.com/v1/messages', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            model: 'claude-sonnet-4-20250514',
+                            max_tokens: 1000,
+                            messages: [{
+                                role: 'user',
+                                content: `"${formulaSearch}" 분유 제품의 주요 성분과 영양 정보를 분석해주세요. 다음 형식의 JSON으로만 답변해주세요:
+{
+  "productName": "제품명",
+  "mainIngredients": ["성분1", "성분2", "성분3"],
+  "nutrition": {
+    "protein": "단백질 함량",
+    "fat": "지방 함량",
+    "carbs": "탄수화물 함량"
+  },
+  "specialFeatures": ["특징1", "특징2"],
+  "ageRange": "적합 연령",
+  "summary": "한 줄 요약"
+}`
+                            }]
+                        })
+                    });
+
+                    const data = await response.json();
+                    const text = data.content.find(c => c.type === 'text')?.text || '';
+                    const cleaned = text.replace(/```json|```/g, '').trim();
+                    const parsed = JSON.parse(cleaned);
+                    setFormulaResult(parsed);
+                } catch (error) {
+                    setFormulaResult({
+                        productName: formulaSearch,
+                        error: '분유 정보를 찾을 수 없습니다. 정확한 제품명을 입력해주세요.',
+                    });
+                } finally {
+                    setIsSearching(false);
+                }
+            };
+
+            const handleImageUpload = (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                    setIsSearching(true);
+                    const reader = new FileReader();
+                    reader.onload = async (event) => {
+                        const base64 = event.target.result.split(',')[1];
+                        try {
+                            const response = await fetch('https://api.anthropic.com/v1/messages', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                },
+                                body: JSON.stringify({
+                                    model: 'claude-sonnet-4-20250514',
+                                    max_tokens: 1000,
+                                    messages: [{
+                                        role: 'user',
+                                        content: [
+                                            {
+                                                type: 'image',
+                                                source: {
+                                                    type: 'base64',
+                                                    media_type: file.type,
+                                                    data: base64
+                                                }
+                                            },
+                                            {
+                                                type: 'text',
+                                                content: '이 분유 제품의 주요 성분과 영양 정보를 분석해주세요. 다음 형식의 JSON으로만 답변해주세요:\n{\n  "productName": "제품명",\n  "mainIngredients": ["성분1", "성분2", "성분3"],\n  "nutrition": {\n    "protein": "단백질 함량",\n    "fat": "지방 함량",\n    "carbs": "탄수화물 함량"\n  },\n  "specialFeatures": ["특징1", "특징2"],\n  "ageRange": "적합 연령",\n  "summary": "한 줄 요약"\n}'
+                                            }
+                                        ]
+                                    }]
+                                })
+                            });
+                            const data = await response.json();
+                            const text = data.content.find(c => c.type === 'text')?.text || '';
+                            const cleaned = text.replace(/```json|```/g, '').trim();
+                            const parsed = JSON.parse(cleaned);
+                            setFormulaResult(parsed);
+                        } catch (error) {
+                            setFormulaResult({
+                                productName: '분석 실패',
+                                error: '사진에서 분유 정보를 읽을 수 없습니다. 제품명이 선명하게 보이는 사진을 업로드해주세요.',
+                            });
+                        } finally {
+                            setIsSearching(false);
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const stats = getTodayStats();
+            const calendarDays = getCalendarDays();
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-pink-50 to-blue-50 p-4">
+                    <div className="max-w-4xl mx-auto">
+                        {/* 아기 정보 등록 모달 */}
+                        {showBabyInfoModal && (
+                            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                                <div className="bg-white rounded-3xl shadow-2xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
+                                    <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">
+                                        👶 아기 정보 등록
+                                    </h2>
+                                    
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                이름 <span className="text-red-500">*</span>
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={tempBabyInfo.name}
+                                                onChange={(e) => setTempBabyInfo({...tempBabyInfo, name: e.target.value})}
+                                                placeholder="아기 이름"
+                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                생일 <span className="text-red-500">*</span>
+                                            </label>
+                                            <input
+                                                type="date"
+                                                value={tempBabyInfo.birthDate}
+                                                onChange={(e) => setTempBabyInfo({...tempBabyInfo, birthDate: e.target.value})}
+                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                성별
+                                            </label>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                {['남자', '여자'].map(gender => (
+                                                    <button
+                                                        key={gender}
+                                                        onClick={() => setTempBabyInfo({...tempBabyInfo, gender})}
+                                                        className={`py-3 px-4 rounded-xl font-medium transition-all ${
+                                                            tempBabyInfo.gender === gender
+                                                                ? gender === '남자' 
+                                                                    ? 'bg-blue-500 text-white shadow-md'
+                                                                    : 'bg-pink-500 text-white shadow-md'
+                                                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                                        }`}
+                                                    >
+                                                        {gender === '남자' ? '👦 남자' : '👧 여자'}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                몸무게 (kg)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.1"
+                                                value={tempBabyInfo.weight}
+                                                onChange={(e) => setTempBabyInfo({...tempBabyInfo, weight: e.target.value})}
+                                                placeholder="예: 3.5"
+                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                                키 (cm)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.1"
+                                                value={tempBabyInfo.height}
+                                                onChange={(e) => setTempBabyInfo({...tempBabyInfo, height: e.target.value})}
+                                                placeholder="예: 50"
+                                                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-pink-500"
+                                            />
+                                        </div>
+
+                                        <div className="flex gap-2 pt-4">
+                                            {babyInfo && (
+                                                <button
+                                                    onClick={() => setShowBabyInfoModal(false)}
+                                                    className="flex-1 py-3 rounded-xl bg-gray-200 text-gray-700 font-semibold hover:bg-gray-300 transition-all"
+                                                >
+                                                    취소
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={saveBabyInfo}
+                                                className={`flex-1 py-3 rounded-xl bg-gradient-to-r from-pink-500 to-purple-500 text-white font-semibold hover:from-pink-600 hover:to-purple-600 transition-all shadow-md ${
+                                                    !babyInfo ? 'w-full' : ''
+                                                }`}
+                                            >
+                                                저장
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 헤더 */}
+                        <div className="bg-white rounded-3xl shadow-lg p-6 mb-6">
+                            {babyInfo ? (
+                                <>
+                                    <div className="flex items-start justify-between mb-4">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`p-3 rounded-full ${babyInfo.gender === '남자' ? 'bg-blue-100' : 'bg-pink-100'}`}>
+                                                <Baby className={`w-8 h-8 ${babyInfo.gender === '남자' ? 'text-blue-600' : 'text-pink-600'}`} />
+                                            </div>
+                                            <div>
+                                                <h1 className="text-2xl font-bold text-gray-800">{babyInfo.name}</h1>
+                                                <p className="text-sm text-gray-500">
+                                                    {babyInfo.gender} • {calculateAge(babyInfo.birthDate)}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            onClick={editBabyInfo}
+                                            className="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-600 transition-all"
+                                        >
+                                            ✏️ 정보수정
+                                        </button>
+                                    </div>
+
+                                    {(babyInfo.weight || babyInfo.height) && (
+                                        <div className="grid grid-cols-2 gap-3 mb-4">
+                                            {babyInfo.weight && (
+                                                <div className="bg-purple-50 rounded-xl p-3">
+                                                    <p className="text-xs text-purple-600 mb-1">몸무게</p>
+                                                    <p className="text-lg font-bold text-purple-700">{babyInfo.weight}kg</p>
+                                                </div>
+                                            )}
+                                            {babyInfo.height && (
+                                                <div className="bg-indigo-50 rounded-xl p-3">
+                                                    <p className="text-xs text-indigo-600 mb-1">키</p>
+                                                    <p className="text-lg font-bold text-indigo-700">{babyInfo.height}cm</p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <div className="flex items-center gap-3">
+                                    <div className="bg-pink-100 p-3 rounded-full">
+                                        <Baby className="w-8 h-8 text-pink-600" />
+                                    </div>
+                                    <div>
+                                        <h1 className="text-2xl font-bold text-gray-800">아기 돌봄 기록</h1>
+                                        <p className="text-sm text-gray-500">수유와 배변 활동을 체크하세요</p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* 통계 */}
+                            <div className="grid grid-cols-2 gap-4 mt-4">
+                                <div className="bg-blue-50 rounded-2xl p-4">
+                                    <p className="text-sm text-blue-600 mb-1">오늘 수유</p>
+                                    <p className="text-3xl font-bold text-blue-700">{stats.feedingCount}회</p>
+                                    <p className="text-xs text-blue-500 mt-1">{getTimeSinceLast('수유') || '기록 없음'}</p>
+                                </div>
+                                <div className="bg-green-50 rounded-2xl p-4">
+                                    <p className="text-sm text-green-600 mb-1">오늘 배변</p>
+                                    <p className="text-3xl font-bold text-green-700">{stats.diaperCount}회</p>
+                                    <p className="text-xs text-green-500 mt-1">{getTimeSinceLast('배변') || '기록 없음'}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 탭 네비게이션 - 완성본 계속... */}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<BabyTracker />, document.getElementById('root'));
+    </script>
+</body>
+</html>
